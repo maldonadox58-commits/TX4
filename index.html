@@ -57,6 +57,8 @@ tr.cur td{background:var(--y);color:#111}
 .gm{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:24px;align-items:center}@media(max-width:600px){.gm{grid-template-columns:minmax(0,1fr)}.dial{max-width:240px;margin:0 auto}}
 .dial svg{width:100%;height:auto;display:block}
 .ok.hit{background:var(--y);color:#111;padding:4px 8px;display:inline-block;font-weight:700}
+select{display:block;width:100%;min-height:44px;margin-top:3px;padding:8px 10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:3px;font:inherit;font-size:16px}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
 .note{font-size:13px;color:var(--mut);margin-top:12px;max-width:72ch}
 </style>
 </head>
@@ -116,6 +118,19 @@ tr.cur td{background:var(--y);color:#111}
 </section>
 
 
+<section class="band sec" id="relevo">
+  <h2>Caída de agudos y relevo</h2>
+  <p class="sub">Nivel del HI de las TX4 sobre el público, desde arriba. Cuenta la distancia, el ángulo de 60° de cada caja y lo que el aire se come de agudos. Amarillo: dentro de 3 dB de la referencia. Naranja: entre 3 y 6 dB abajo. Gris: más de 6 dB abajo, donde hace falta un relevo.</p>
+  <div class="fig" style="height:min(56vh,480px)"><canvas id="hm"></canvas><svg id="hmo" role="img" aria-label="Mapa de caída de agudos"></svg></div>
+  <div class="kpis" id="k3" style="margin-top:14px"></div>
+  <div id="m3"></div>
+  <div class="row">
+    <label>Frecuencia<select id="hf"><option value="2000">2 kHz</option><option value="4000">4 kHz</option><option value="8000">8 kHz</option></select></label>
+    <label>Referencia (0 dB)<select id="ref"><option value="0">Consola</option><option value="1">Primera fila</option></select></label>
+  </div>
+  <p class="note">Estimado con el SPL máximo de la ficha de la TX4 (127 dB a 1 m), suma de los dos lados, aire húmedo del Caribe y sin público tapando. En el campo, confírmalo con la pestaña TX4 de F-26 Sala: mide en la consola y camina hacia atrás hasta que el HI baje 6 dB.</p>
+</section>
+
 <section class="band sec" id="grados">
   <h2>Medidor de grados</h2>
   <p class="sub">Acuesta el teléfono encima de la TX4 con la parte de arriba del teléfono apuntando al público. Toca «Poner en cero» y gira la caja: el número te dice cuántos grados la moviste.</p>
@@ -157,7 +172,7 @@ tr.cur td{background:var(--y);color:#111}
 <script>
 {
 const $=id=>document.getElementById(id),IN=0.0254,FT=0.3048,C=343;
-const DEF={subH:39,tube:21,txH:27,offS:15,offT:7,xn:15,foh:60,xf:150,ear:5.2,xo:90,sep:40,toe:0,aw:80,tn:1};
+const DEF={subH:39,tube:21,txH:27,offS:15,offT:7,xn:15,foh:60,xf:150,ear:5.2,xo:90,sep:40,toe:0,aw:80,tn:1,hf:4000,ref:0};
 const KEYS=Object.keys(DEF);
 let S={...DEF};
 try{const s=JSON.parse(localStorage.getItem('tx4-montaje')||'null');if(s)S={...DEF,...s}}catch(e){}
@@ -202,7 +217,7 @@ function calc(){
   if(lo<aNear)m.push(['warn',`Debajo de ${ff(reach)} el HI no llega: pon front fill o inclina más la TX4.`]);
   if(g.hfC/FT<7.5)m.push(['ok',`El horn queda a ${ff(g.hfC)}. Con gente de pie, las primeras filas tapan el HI a los de atrás. Ideal: 8 ft o más.`]);
   $('m1').innerHTML=m.map(x=>`<p class="${x[0]}">${esc(x[1])}</p>`).join('');
-  side(g,tilt);plan();dsp(ph.delay);save();
+  side(g,tilt);plan();relevo();dsp(ph.delay);save();
 }
 function side(g,tilt){
   const sv=$('sd'),W=sv.clientWidth,H=sv.clientHeight;if(!W||!H)return;
@@ -305,6 +320,47 @@ $('cp').addEventListener('click',async()=>{
   setTimeout(()=>$('cp').textContent='Copiar preset',1600);
 });
 
+
+const AIR={2000:0.012,4000:0.03,8000:0.09};
+function boxes(){const sep=S.sep*FT,n=Math.max(1,Math.min(4,Math.round(S.tn))),out=[];
+  [[-sep/2,1],[sep/2,-1]].forEach(([x0,sg])=>{for(let i=0;i<n;i++){const off=(i-(n-1)/2)*TRAP;out.push({x:x0,ax:rad(sg*(S.toe+off*sg))})}});return out}
+function lvlAt(x,y,B,hfC){const a=AIR[S.hf]||0.03,ear=S.ear*FT;let p=0;
+  for(const b of B){const dx=x-b.x,r=Math.hypot(dx,y,hfC-ear);if(y<=0.05)continue;let th=Math.abs(Math.atan2(dx,y)-b.ax)/Math.PI*180;
+    const D=Math.max(-24,-6*Math.pow(th/30,2));p+=Math.pow(10,(127-20*Math.log10(Math.max(r,1))-a*r+D)/10)}
+  return p?10*Math.log10(p):-200}
+function relevo(){
+  const cv=$('hm'),ov=$('hmo'),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
+  const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;const cx=cv.getContext('2d');cx.scale(dpr,dpr);
+  const g=geo(),B=boxes(),xn=S.xn*FT,xf=S.xf*FT,foh=Math.min(Math.max(S.foh*FT,xn),xf),aw=S.aw*FT,sep=S.sep*FT;
+  const ref=lvlAt(0,+S.ref?xn:foh,B,g.hfC);
+  // distancia de relevo en el centro y en el eje de cada lado
+  const findDrop=(xf0)=>{const y0=+S.ref?xn:foh;for(let y=y0;y<=xf*4;y+=0.25){if(lvlAt(xf0(y),y,B,g.hfC)<=ref-6)return y}return Infinity};
+  const dC=findDrop(()=>0),dS=findDrop(y=>-sep/2+y*Math.tan(B[0].ax));
+  const rel=Math.min(dC,dS);
+  const depth=Math.max(xf,Math.min(isFinite(rel)?rel*1.15:xf,xf*2))*1.04,span=Math.max(aw,sep)*1.1,pad=16;
+  const sc=Math.min((W-2*pad)/span,(H-2*pad-30)/depth),X=x=>W/2+x*sc,Y=y=>pad+14+y*sc;
+  const cs=6;for(let py=Y(0.3);py<H-pad;py+=cs){const y=(py-pad-14)/sc;for(let px=X(-span/2);px<X(span/2);px+=cs){const x=(px-W/2)/sc;
+    const d=lvlAt(x,y,B,g.hfC)-ref;cx.fillStyle=d>=-3?'rgba(255,230,0,.85)':d>=-6?'rgba(255,150,0,.75)':d>=-12?'rgba(140,140,135,.45)':'rgba(90,90,88,.25)';cx.fillRect(px,py,cs,cs)}}
+  const ink=getComputedStyle(document.body).color;let s='';
+  s+=`<rect x="${X(-aw/2)}" y="${Y(xn)}" width="${aw*sc}" height="${(xf-xn)*sc}" fill="none" stroke="${ink}" stroke-dasharray="4 4" opacity=".7"/>`;
+  [[foh,'Consola'],[xf,'Última']].forEach(([y,t])=>{s+=`<text x="${X(aw/2)-4}" y="${Y(y)-4}" font-size="12" fill="${ink}" text-anchor="end">${esc(t)} ${esc(ff(y))}</text>`});
+  B.forEach(b=>{s+=`<rect x="${X(b.x)-6}" y="${Y(0)-8}" width="12" height="8" fill="${ink}"/>`});
+  if(isFinite(rel)&&rel<depth){s+=`<line x1="${X(-span/2)}" x2="${X(span/2)}" y1="${Y(rel)}" y2="${Y(rel)}" stroke="${ink}" stroke-width="2"/><rect x="${X(-60*FT)}" y="${Y(rel)-22}" width="${120*FT*sc}" height="18" fill="${ink}" opacity="0"/>`;
+    s+=`<text x="${W/2}" y="${Y(rel)-6}" font-size="13" font-weight="700" fill="${ink}" text-anchor="middle" paint-order="stroke" stroke="var(--bg)" stroke-width="3">Relevo aquí · ${esc(ff(rel))}</text>`}
+  ov.innerHTML=s;
+  const spl=v=>Math.round(v)+' dB';
+  $('k3').innerHTML=kp([
+    ['hot',isFinite(rel)?ff(rel):'No hace falta','Relevo de agudos (−6 dB)'],
+    ['',isFinite(dC)?ff(dC):'—','−6 dB en el centro'],
+    ['',isFinite(dS)?ff(dS):'—','−6 dB en el eje de cada lado'],
+    ['',spl(ref),'Máximo en la referencia'],
+    ['',(lvlAt(0,xf,B,g.hfC)-ref).toFixed(1)+' dB','En la última fila']
+  ]);
+  const m=[];
+  if(isFinite(rel)&&rel<xf)m.push(['warn',`Desde ${ff(rel)} hasta la última fila (${ff(xf)}) el HI llega más de 6 dB abajo: ahí va el relevo, con un delay de unos ${(rel/C*1000).toFixed(0)} ms para que llegue en tiempo con las TX4.`]);
+  else if(isFinite(rel))m.push(['ok',`El −6 dB cae a ${ff(rel)}, detrás de la última fila: no hace falta relevo.`]);
+  $('m3').innerHTML=m.map(t=>`<p class="${t[0]}">${esc(t[1])}</p>`).join('');
+}
 const TG={toe:0,tilt:0};
 let G={on:false,a0:null,b0:null,a:null,b:null,ya:0,tb:0,last:0,ev:{},src:'',yi:0,tm:0,rel:false};
 function dial(){
@@ -380,7 +436,7 @@ $('gstart').addEventListener('click',async()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.on)gstop()});
 $('gzero').addEventListener('click',()=>{G.a0=G.a;G.b0=G.b;G.yi=0;G.ya=0;G.tb=0;gshow()});
-const ro=new ResizeObserver(()=>calc());ro.observe($('sd'));ro.observe($('pl'));
+const ro=new ResizeObserver(()=>calc());ro.observe($('sd'));ro.observe($('pl'));ro.observe($('hm'));
 fill();calc();gshow();
 }
 </script>
