@@ -348,19 +348,26 @@ function onMot(ev){
   sched();
 }
 function sched(){if(!G.raf){G.raf=requestAnimationFrame(()=>{G.raf=0;gshow()})}}
+function gstop(){
+  ['deviceorientation','deviceorientationabsolute'].forEach(t=>window.removeEventListener(t,onOri));window.removeEventListener('devicemotion',onMot);
+  try{if(G.so)G.so.stop()}catch(e){}G.so=null;G.on=false;clearTimeout(G.t1);clearTimeout(G.t2);
+  const b=$('gstart');b.textContent='Activar sensor';b.classList.add('pri');
+  $('gmsg').textContent=G.a==null?'Sensor apagado.':`Sensor apagado. Última lectura: ${Math.abs(G.ya).toFixed(1)}° de giro y ${G.tb.toFixed(1)}° de inclinación.`;
+}
 $('gstart').addEventListener('click',async()=>{
+  if(G.on){gstop();return}
   const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
   try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){$('gmsg').textContent='Permiso del sensor negado.';return}}}catch(e){}
   try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')await DeviceMotionEvent.requestPermission()}catch(e){}
   if(!G.on){G.ev={};['deviceorientation','deviceorientationabsolute'].forEach(t=>window.addEventListener(t,onOri));window.addEventListener('devicemotion',onMot);G.on=true}
-  G.a0=null;G.b0=null;G.yi=0;$('gstart').textContent='Sensor activo';$('gmsg').textContent='Buscando el sensor…';
-  setTimeout(()=>{if(G.last)return;
+  G.a0=null;G.b0=null;G.yi=0;G.last=0;G.tm=0;G.src='';G.rel=false;$('gstart').textContent='Apagar sensor';$('gstart').classList.remove('pri');$('gmsg').textContent='Buscando el sensor…';
+  G.t1=setTimeout(()=>{if(G.last||!G.on)return;
     try{if('RelativeOrientationSensor' in window){const so=new RelativeOrientationSensor({frequency:30,referenceFrame:'device'});
       so.addEventListener('reading',()=>{const[x,y,z,w]=so.quaternion;const yaw=deg(Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z)));const pitch=deg(Math.asin(Math.max(-1,Math.min(1,2*(w*x-y*z)))));
         G.ev.sensor=(G.ev.sensor||0)+1;G.last=Date.now();G.src='api';G.a=yaw;G.b=pitch;if(G.a0==null){G.a0=G.a;G.b0=G.b}G.ya=((G.a0-G.a+540)%360)-180;G.tb=-(G.b-G.b0);sched()});
       so.addEventListener('error',e=>{G.serr=e.error&&e.error.name||'error'});so.start();G.so=so}}catch(e){G.serr=e.name||String(e)}
   },900);
-  setTimeout(()=>{
+  G.t2=setTimeout(()=>{if(!G.on)return;
     const n=Object.values(G.ev).reduce((x,y)=>x+y,0);
     G.diag='Diagnóstico: seguro='+(window.isSecureContext?'sí':'no')+' · '+location.protocol+' · eventos '+JSON.stringify(G.ev)+(G.serr?' · sensor API: '+G.serr:'')+(('RelativeOrientationSensor' in window)?' · API sí':' · API no');
     if(!G.last){setTimeout(()=>{$('gmsg').textContent+=' '+G.diag},0)}
@@ -371,6 +378,7 @@ $('gstart').addEventListener('click',async()=>{
     else $('gmsg').textContent='No llegan datos del sensor. En Chrome: candado de la barra de dirección → Permisos → Sensores de movimiento → Permitir, y recarga.';
   },2600);
 });
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.on)gstop()});
 $('gzero').addEventListener('click',()=>{G.a0=G.a;G.b0=G.b;G.yi=0;G.ya=0;G.tb=0;gshow()});
 const ro=new ResizeObserver(()=>calc());ro.observe($('sd'));ro.observe($('pl'));
 fill();calc();gshow();
