@@ -131,6 +131,20 @@ select{display:block;width:100%;min-height:44px;margin-top:3px;padding:8px 10px;
   <p class="note">Estimado con el SPL máximo de la ficha de la TX4 (127 dB a 1 m), suma de los dos lados, aire húmedo del Caribe y sin público tapando. En el campo, confírmalo con la pestaña TX4 de F-26 Sala: mide en la consola y camina hacia atrás hasta que el HI baje 6 dB.</p>
 </section>
 
+<section class="band sec" id="subs">
+  <h2>Respuesta de los subs</h2>
+  <p class="sub">Los bajos no tienen ángulo: salen para todos lados. Con un grupo de subs en cada lado, en unos puntos los dos lados se suman y en otros se cancelan. El mapa muestra solo la suma entre los subs, sin contar la distancia. Amarillo: suman completo. Naranja: pierden de 3 a 6 dB. Gris: pierden de 6 a 12 dB. Oscuro: se cancelan.</p>
+  <div class="fig" style="height:min(56vh,480px)"><canvas id="sm"></canvas><svg id="smo" role="img" aria-label="Mapa de bajos"></svg></div>
+  <div class="kpis" id="k4" style="margin-top:14px"></div>
+  <div id="m4"></div>
+  <div class="row">
+    <label>Frecuencia<select id="sf"><option value="40">40 Hz</option><option value="50">50 Hz</option><option value="63">63 Hz</option><option value="80">80 Hz</option><option value="100">100 Hz</option></select></label>
+    <label>Subs por lado<input id="sn" type="number" step="1" min="1" max="6"></label>
+    <label>Dónde van los subs<select id="sp"><option value="0">Uno en cada lado, debajo de las TX4</option><option value="1">Todos juntos en el centro</option></select></label>
+  </div>
+  <p class="note">Cálculo con los subs sumando en fase, como pasa en la realidad con los bajos. Cambia la frecuencia: las cancelaciones se mueven. En el campo, camina la fila de la consola de lado a lado con F-26 Sala y vas a oír los huecos.</p>
+</section>
+
 <section class="band sec" id="grados">
   <h2>Medidor de grados</h2>
   <p class="sub">Acuesta el teléfono encima de la TX4 con la parte de arriba del teléfono apuntando al público. Toca «Poner en cero» y gira la caja: el número te dice cuántos grados la moviste.</p>
@@ -172,7 +186,7 @@ select{display:block;width:100%;min-height:44px;margin-top:3px;padding:8px 10px;
 <script>
 {
 const $=id=>document.getElementById(id),IN=0.0254,FT=0.3048,C=343;
-const DEF={subH:45,tube:21,txH:27,offS:15,offT:7,xn:15,foh:60,xf:150,ear:5.2,xo:90,sep:40,toe:0,aw:80,tn:1,hf:4000,ref:0};
+const DEF={subH:45,tube:21,txH:27,offS:15,offT:7,xn:15,foh:60,xf:150,ear:5.2,xo:90,sep:40,toe:0,aw:80,tn:1,hf:4000,ref:0,sf:63,sn:2,sp:0};
 const KEYS=Object.keys(DEF);
 let S={...DEF};
 try{const s=JSON.parse(localStorage.getItem('tx4-montaje')||'null');if(s)S={...DEF,...s}}catch(e){}
@@ -217,7 +231,7 @@ function calc(){
   if(lo<aNear)m.push(['warn',`Debajo de ${ff(reach)} el HI no llega: pon front fill o inclina más la TX4.`]);
   if(g.hfC/FT<7.5)m.push(['ok',`El horn queda a ${ff(g.hfC)}. Con gente de pie, las primeras filas tapan el HI a los de atrás. Ideal: 8 ft o más.`]);
   $('m1').innerHTML=m.map(x=>`<p class="${x[0]}">${esc(x[1])}</p>`).join('');
-  side(g,tilt);plan();relevo();dsp(ph.delay);save();
+  side(g,tilt);plan();relevo();subsMap();dsp(ph.delay);save();
 }
 function side(g,tilt){
   const sv=$('sd'),W=sv.clientWidth,H=sv.clientHeight;if(!W||!H)return;
@@ -361,6 +375,45 @@ function relevo(){
   else if(isFinite(rel))m.push(['ok',`El −6 dB cae a ${ff(rel)}, detrás de la última fila: no hace falta relevo.`]);
   $('m3').innerHTML=m.map(t=>`<p class="${t[0]}">${esc(t[1])}</p>`).join('');
 }
+
+function subPos(){const n=Math.max(1,Math.min(6,Math.round(S.sn))),w=23*IN,out=[];
+  if(+S.sp){for(let i=0;i<2*n;i++)out.push((i-(2*n-1)/2)*w)}
+  else{const sep=S.sep*FT;[-1,1].forEach(sg=>{for(let i=0;i<n;i++)out.push(sg*sep/2+(i-(n-1)/2)*w)})}
+  return out}
+function subMax(x,y,P,hz){let a=0;for(const px of P)a+=1/Math.max(0.5,Math.hypot(x-px,y,hz));return 20*Math.log10(a)}
+function subAt(x,y,P,k,hz){let re=0,im=0;for(const px of P){const r=Math.max(0.5,Math.hypot(x-px,y,hz));re+=Math.cos(k*r)/r;im-=Math.sin(k*r)/r}return 10*Math.log10(re*re+im*im+1e-20)}
+function subsMap(){
+  const cv=$('sm'),ov=$('smo'),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
+  const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;const cx=cv.getContext('2d');cx.scale(dpr,dpr);
+  const g=geo(),P=subPos(),k=2*Math.PI*S.sf/C,hz=g.subC-S.ear*FT,xn=S.xn*FT,xf=S.xf*FT,foh=Math.min(Math.max(S.foh*FT,xn),xf),aw=S.aw*FT,sep=S.sep*FT;
+  const ref=subAt(0,foh,P,k,hz);
+  const span=Math.max(aw,sep)*1.1,depth=xf*1.05,pad=16;
+  const sc=Math.min((W-2*pad)/span,(H-2*pad-30)/depth),X=x=>W/2+x*sc,Y=y=>pad+14+y*sc;
+  const cs=5;for(let py=Y(0.3);py<H-pad;py+=cs){const y=(py-pad-14)/sc;for(let px=X(-span/2);px<X(span/2);px+=cs){const x=(px-W/2)/sc;
+    const d=subAt(x,y,P,k,hz)-subMax(x,y,P,hz);cx.fillStyle=d>=-3?'rgba(255,230,0,.85)':d>=-6?'rgba(255,150,0,.75)':d>=-12?'rgba(140,140,135,.5)':'rgba(40,40,40,.7)';cx.fillRect(px,py,cs,cs)}}
+  const ink=getComputedStyle(document.body).color;let s='';
+  s+=`<rect x="${X(-aw/2)}" y="${Y(xn)}" width="${aw*sc}" height="${(xf-xn)*sc}" fill="none" stroke="${ink}" stroke-dasharray="4 4" opacity=".7"/>`;
+  s+=`<line x1="${X(-aw/2)}" x2="${X(aw/2)}" y1="${Y(foh)}" y2="${Y(foh)}" stroke="${ink}" stroke-width="1.5"/><text x="${X(aw/2)-4}" y="${Y(foh)-5}" font-size="12" fill="${ink}" text-anchor="end" paint-order="stroke" stroke="var(--bg)" stroke-width="3">Fila de la consola</text>`;
+  P.forEach(px=>{s+=`<rect x="${X(px)-5}" y="${Y(0)-9}" width="10" height="9" fill="${ink}"/>`});
+  // fila de la consola: variación y huecos
+  let mn=1e9,mx=-1e9,nulls=[],prev=null;
+  for(let x=-aw/2;x<=aw/2;x+=0.1){const d=subAt(x,foh,P,k,hz)-ref;mn=Math.min(mn,d);mx=Math.max(mx,d);
+    if(prev&&prev.d>d&&d<=-10&&(nulls.length===0||Math.abs(nulls[nulls.length-1]-x)>1))nulls.push(x);prev={d}}
+  const nl=nulls.filter(x=>x>0).sort((a,b)=>a-b);
+  nl.forEach(x=>{[x,-x].forEach(xx=>{s+=`<circle cx="${X(xx)}" cy="${Y(foh)}" r="6" fill="none" stroke="${ink}" stroke-width="2"/>`})});
+  ov.innerHTML=s;
+  const back=subAt(0,xf,P,k,hz)-ref;
+  $('k4').innerHTML=kp([
+    ['hot',(mx-mn).toFixed(0)+' dB','Diferencia de bajos a lo ancho de la consola'],
+    ['',nl.length?ff(nl[0])+' del centro':'ninguno','Primer hueco en la fila de la consola'],
+    ['',nl.length+'','Huecos por lado en esa fila'],
+    ['',back.toFixed(1)+' dB','En la última fila (centro)']
+  ]);
+  const m=[];
+  if(!+S.sp&&(mx-mn)>10)m.push(['warn',`A ${S.sf} Hz, caminando la fila de la consola, los bajos cambian ${(mx-mn).toFixed(0)} dB: en el centro suenan fuertes y a ${nl.length?ff(nl[0]):'los lados'} se caen. Es la separación de ${ff(sep)} entre los dos grupos de subs. Para emparejar, junta todos los subs en el centro, en línea, con la opción «Dónde van los subs».`]);
+  if(+S.sp)m.push(['ok','Con todos los subs juntos en el centro los bajos quedan parejos a lo ancho. Las TX4 siguen en los lados; ajusta el delay de los subs midiendo en la consola.']);
+  $('m4').innerHTML=m.map(t=>`<p class="${t[0]}">${esc(t[1])}</p>`).join('');
+}
 const TG={toe:0,tilt:0};
 let G={on:false,a0:null,b0:null,a:null,b:null,ya:0,tb:0,last:0,ev:{},src:'',yi:0,tm:0,rel:false};
 function dial(){
@@ -436,7 +489,7 @@ $('gstart').addEventListener('click',async()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.on)gstop()});
 $('gzero').addEventListener('click',()=>{G.a0=G.a;G.b0=G.b;G.yi=0;G.ya=0;G.tb=0;gshow()});
-const ro=new ResizeObserver(()=>calc());ro.observe($('sd'));ro.observe($('pl'));ro.observe($('hm'));
+const ro=new ResizeObserver(()=>calc());ro.observe($('sd'));ro.observe($('pl'));ro.observe($('hm'));ro.observe($('sm'));
 fill();calc();gshow();
 }
 </script>
