@@ -172,7 +172,7 @@ select{display:block;width:100%;min-height:44px;margin-top:3px;padding:8px 10px;
 <script>
 {
 const $=id=>document.getElementById(id),IN=0.0254,FT=0.3048,C=343;
-const DEF={subH:39,tube:21,txH:27,offS:15,offT:7,xn:15,foh:60,xf:150,ear:5.2,xo:90,sep:40,toe:0,aw:80,tn:1,hf:4000,ref:0};
+const DEF={subH:45,tube:21,txH:27,offS:15,offT:7,xn:15,foh:60,xf:150,ear:5.2,xo:90,sep:40,toe:0,aw:80,tn:1,hf:4000,ref:0};
 const KEYS=Object.keys(DEF);
 let S={...DEF};
 try{const s=JSON.parse(localStorage.getItem('tx4-montaje')||'null');if(s)S={...DEF,...s}}catch(e){}
