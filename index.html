@@ -410,7 +410,7 @@ function subsMap(){
     ['',back.toFixed(1)+' dB','En la última fila (centro)']
   ]);
   const m=[];
-  if(!+S.sp&&(mx-mn)>10)m.push(['warn',`A ${S.sf} Hz, caminando la fila de la consola, los bajos cambian ${(mx-mn).toFixed(0)} dB: en el centro suenan fuertes y a ${nl.length?ff(nl[0]):'los lados'} se caen. Es la separación de ${ff(sep)} entre los dos grupos de subs. Para emparejar, junta todos los subs en el centro, en línea, con la opción «Dónde van los subs».`]);
+  if(!+S.sp&&(mx-mn)>10)m.push(['warn',`A ${S.sf} Hz, caminando la fila de la consola, los bajos cambian ${(mx-mn).toFixed(0)} dB: en el centro suenan fuertes y a ${nl.length?ff(nl[0]):'los lados'} se caen. Viene de la separación de ${ff(sep)} entre los dos lados. Como los subs son la base de las TX4, se mueven juntos: mueve «Separación entre lados» en el mapa de cobertura y mira cómo cambian los huecos. Manda los subs en mono y no pongas la consola encima de una franja oscura.`]);
   if(+S.sp)m.push(['ok','Con todos los subs juntos en el centro los bajos quedan parejos a lo ancho. Las TX4 siguen en los lados; ajusta el delay de los subs midiendo en la consola.']);
   $('m4').innerHTML=m.map(t=>`<p class="${t[0]}">${esc(t[1])}</p>`).join('');
 }
